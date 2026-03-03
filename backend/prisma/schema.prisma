@@ -1,0 +1,382 @@
+// QuestWell Database Schema
+// PostgreSQL with Prisma ORM
+// Generated: January 21, 2026
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// USER MODEL
+// ============================================
+
+model User {
+  id               String    @id @default(uuid())
+  email            String    @unique
+  password         String
+  name             String
+  role             UserRole
+  profilePicture   String?
+  bio              String?
+  occupation       String?
+  age              Int?
+  skillLevel       SkillLevel?
+  organizationType OrgType?
+  isVerified       Boolean   @default(false)
+  isActive         Boolean   @default(true)
+  isBanned         Boolean   @default(false)
+  rating           Decimal   @default(0.0) @db.Decimal(3, 2)
+  totalEarnings    Decimal   @default(0.0) @db.Decimal(10, 2)
+  totalSpent       Decimal   @default(0.0) @db.Decimal(10, 2)
+  questsCompleted  Int       @default(0)
+  questsPosted     Int       @default(0)
+  lastLoginAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  // Relations
+  questsCreated    Quest[]        @relation("CreatorQuests")
+  applications     Application[]
+  reviewsReceived  Review[]       @relation("ReceivedReviews")
+  reviewsGiven     Review[]       @relation("GivenReviews")
+  chatMessages     ChatMessage[]
+  transactions     Transaction[]  @relation("UserTransactions")
+  notifications    Notification[]
+  reportsFiled     Report[]       @relation("Reporter")
+  reportsReceived  Report[]       @relation("Reported")
+  settings         Settings?
+
+  @@index([email])
+  @@index([role])
+  @@index([isActive])
+  @@index([createdAt])
+  @@map("users")
+}
+
+enum UserRole {
+  TAKER
+  CREATOR
+  ADMIN
+}
+
+enum SkillLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum OrgType {
+  INDIVIDUAL
+  NGO
+  BUSINESS
+}
+
+// ============================================
+// QUEST MODEL
+// ============================================
+
+model Quest {
+  id                  String        @id @default(uuid())
+  creatorId           String
+  title               String
+  description         String        @db.Text
+  category            QuestCategory
+  difficulty          SkillLevel
+  payment             Decimal       @db.Decimal(10, 2)
+  deadline            DateTime
+  requirements        String[]
+  skillsNeeded        String[]
+  status              QuestStatus   @default(ACTIVE)
+  positionsAvailable  Int           @default(1)
+  positionsFilled     Int           @default(0)
+  viewCount           Int           @default(0)
+  isFeatured          Boolean       @default(false)
+  isRemoved           Boolean       @default(false)
+  removalReason       String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  completedAt         DateTime?
+  deletedAt           DateTime?
+
+  // Relations
+  creator             User          @relation("CreatorQuests", fields: [creatorId], references: [id])
+  applications        Application[]
+  reviews             Review[]
+  reports             Report[]      @relation("QuestReports")
+  transactions        Transaction[]
+
+  @@index([creatorId])
+  @@index([category])
+  @@index([status])
+  @@index([difficulty])
+  @@index([createdAt])
+  @@index([deadline])
+  @@map("quests")
+}
+
+enum QuestCategory {
+  DESIGN
+  WRITING
+  DEVELOPMENT
+  DATA_ENTRY
+  MARKETING
+  TRANSLATION
+  OTHER
+}
+
+enum QuestStatus {
+  ACTIVE
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  FLAGGED
+}
+
+// ============================================
+// APPLICATION MODEL
+// ============================================
+
+model Application {
+  id                String            @id @default(uuid())
+  questId           String
+  userId            String
+  coverLetter       String?           @db.Text
+  proposedTimeline  String?
+  status            ApplicationStatus @default(PENDING)
+  appliedAt         DateTime          @default(now())
+  respondedAt       DateTime?
+  completedAt       DateTime?
+
+  // Relations
+  quest             Quest             @relation(fields: [questId], references: [id])
+  user              User              @relation(fields: [userId], references: [id])
+
+  @@unique([questId, userId])
+  @@index([questId])
+  @@index([userId])
+  @@index([status])
+  @@map("applications")
+}
+
+enum ApplicationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+// ============================================
+// REVIEW MODEL
+// ============================================
+
+model Review {
+  id          String   @id @default(uuid())
+  questId     String
+  reviewerId  String
+  revieweeId  String
+  rating      Int
+  comment     String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  // Relations
+  quest       Quest    @relation(fields: [questId], references: [id])
+  reviewer    User     @relation("GivenReviews", fields: [reviewerId], references: [id])
+  reviewee    User     @relation("ReceivedReviews", fields: [revieweeId], references: [id])
+
+  @@map("reviews")
+}
+
+// ============================================
+// CHAT MESSAGE MODEL
+// ============================================
+
+model ChatMessage {
+  id        String      @id @default(uuid())
+  userId    String
+  role      MessageRole
+  content   String      @db.Text
+  sessionId String?
+  timestamp DateTime    @default(now())
+
+  // Relations
+  user      User        @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([timestamp])
+  @@index([sessionId])
+  @@map("chat_messages")
+}
+
+enum MessageRole {
+  USER
+  AI
+}
+
+// ============================================
+// TRANSACTION MODEL
+// ============================================
+
+model Transaction {
+  id              String            @id @default(uuid())
+  questId         String
+  payerId         String
+  payeeId         String
+  amount          Decimal           @db.Decimal(10, 2)
+  status          TransactionStatus @default(PENDING)
+  paymentMethod   String?
+  transactionDate DateTime          @default(now())
+  completedAt     DateTime?
+  disputeReason   String?           @db.Text
+
+  // Relations
+  quest           Quest             @relation(fields: [questId], references: [id])
+  payer           User              @relation("UserTransactions", fields: [payerId], references: [id])
+
+  @@index([questId])
+  @@index([payerId])
+  @@index([payeeId])
+  @@index([status])
+  @@map("transactions")
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  DISPUTED
+  REFUNDED
+}
+
+// ============================================
+// REPORT MODEL
+// ============================================
+
+model Report {
+  id              String       @id @default(uuid())
+  reporterId      String
+  reportedUserId  String?
+  reportedQuestId String?
+  reportType      ReportType
+  reason          String
+  description     String       @db.Text
+  priority        Priority     @default(MEDIUM)
+  status          ReportStatus @default(PENDING)
+  adminNotes      String?      @db.Text
+  resolvedBy      String?
+  createdAt       DateTime     @default(now())
+  resolvedAt      DateTime?
+
+  // Relations
+  reporter        User         @relation("Reporter", fields: [reporterId], references: [id])
+  reportedUser    User?        @relation("Reported", fields: [reportedUserId], references: [id])
+  reportedQuest   Quest?       @relation("QuestReports", fields: [reportedQuestId], references: [id])
+
+  @@map("reports")
+}
+
+enum ReportType {
+  USER
+  QUEST
+  PAYMENT
+  CHAT
+  OTHER
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
+// ============================================
+// NOTIFICATION MODEL
+// ============================================
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  title     String
+  message   String           @db.Text
+  type      NotificationType
+  isRead    Boolean          @default(false)
+  link      String?
+  createdAt DateTime         @default(now())
+
+  // Relations
+  user      User             @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([isRead])
+  @@map("notifications")
+}
+
+enum NotificationType {
+  QUEST_UPDATE
+  APPLICATION_STATUS
+  NEW_MESSAGE
+  PAYMENT
+  REVIEW
+  SYSTEM
+}
+
+// ============================================
+// SETTINGS MODEL
+// ============================================
+
+model Settings {
+  id                   String   @id @default(uuid())
+  userId               String   @unique
+  emailNotifications   Boolean  @default(true)
+  questAlerts          Boolean  @default(true)
+  applicationUpdates   Boolean  @default(true)
+  paymentNotifications Boolean  @default(true)
+  aiChatReminders      Boolean  @default(false)
+  weeklyDigest         Boolean  @default(true)
+  language             String   @default("en")
+  timezone             String   @default("UTC")
+  updatedAt            DateTime @updatedAt
+
+  // Relations
+  user                 User     @relation(fields: [userId], references: [id])
+
+  @@map("settings")
+}
+
+// ============================================
+// ADMIN LOG MODEL
+// ============================================
+
+model AdminLog {
+  id         String     @id @default(uuid())
+  adminId    String
+  action     String
+  targetType TargetType
+  targetId   String
+  details    Json?
+  ipAddress  String?
+  timestamp  DateTime   @default(now())
+
+  @@index([adminId])
+  @@index([timestamp])
+  @@map("admin_logs")
+}
+
+enum TargetType {
+  USER
+  QUEST
+  REPORT
+  TRANSACTION
+}
